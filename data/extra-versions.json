@@ -1,0 +1,13 @@
+{
+  "_note": "Real versions the card database doesn't list. Added to the card's own versions by scripts/build-catalog.mts. cm = Cardmarket product, 0 = none known (no price).",
+  "EN:30th": {
+    "116": [["holo-cosmos", 0]],
+    "057": [["reverse+battle-deck", 0]],
+    "114": [["reverse+battle-deck", 0]],
+    "117": [["reverse+battle-deck", 0]],
+    "118": [["reverse+battle-deck", 0]],
+    "126": [["reverse+battle-deck", 0]],
+    "127": [["reverse+battle-deck", 0]],
+    "128": [["reverse+battle-deck", 0]]
+  }
+}

@@ -394,6 +394,16 @@ fillMissing()
 fixSubsetSwaps()
 console.log(`Main/subset cards swapped to the right product: ${cmSwapped}`)
 
+// Versions the card database leaves out (cosmos holos from blisters, battle deck reverses...).
+{
+  const extra = JSON.parse(fs.readFileSync(new URL('../data/extra-versions.json', import.meta.url), 'utf8'))
+  let n = 0
+  for (const c of cards) for (const [k, cm] of extra[sets[c[0]].k]?.[c[1]] || []) if (!c[6].some((v: any) => v[0] === k)) { c[6].push([k, cm]); n++ }
+  // The database gives these reprints no rarity at all.
+  for (const c of cards) if (sets[c[0]].k === 'EN:30th-c' && (!c[3] || c[3] === 'None')) c[3] = 'Classic Collection'
+  console.log(`Extra versions added: ${n}`)
+}
+
 // Report of cards still without a Cardmarket link, with what Cardmarket has left in that expansion.
 {
   const used = new Set<number>(); for (const c of cards) for (const v of c[6]) if (v[1]) used.add(v[1])
@@ -409,8 +419,10 @@ console.log(`Main/subset cards swapped to the right product: ${cmSwapped}`)
     rep.push({ set: s.name, id: s.id, cm: s.cm, n: cards.filter(c => c[0] === si).length, miss, left: s.cm ? (leftByExp.get(s.cm) || []).slice(0, 60) : [],
       topExp: [...tally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([e, n]) => [e, n, (leftByExp.get(e) || []).slice(0, 5)]) })
   })
-  // Everything Cardmarket sells in the 30th Celebration expansion that no card uses (cosmos holos, deck reverses...).
-  rep.push({ set: '30th extras', id: '30th-extras', cm: 6601, n: 0, miss: [], left: leftByExp.get(6601) || [], topExp: [] })
+  // Recent products no card uses, by name: helps find ids for data/extra-versions.json.
+  const usedCm = new Set<number>(); for (const c of cards) for (const v of c[6]) if (v[1]) usedCm.add(v[1])
+  rep.push({ set: 'recent unused', id: 'recent-unused', cm: 0, n: 0, miss: [], topExp: [],
+    left: [...cmExp].filter(([id]) => id > 905000 && !usedCm.has(id)).map(([id, e]) => `${id} [${e}] ${cmNames.get(id)}`).slice(0, 3000) })
   fs.writeFileSync('/tmp/cm-report.json', JSON.stringify(rep))
 }
 console.log(`Cardmarket links filled in: ${cmFilled}; sets given an expansion: ${inferred.length}`)
