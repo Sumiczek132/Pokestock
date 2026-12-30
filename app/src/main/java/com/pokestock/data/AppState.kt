@@ -65,6 +65,8 @@ object AppState {
         prices = if (pf.exists()) try { Prices.load(pf) } catch (e: Exception) { pf.delete(); prefs?.edit()?.remove("pricesDate")?.apply(); Prices.empty() } else Prices.empty()
         val hf = File(dir, "history.json.gz")
         history = if (hf.exists()) try { History.load(hf) } catch (e: Exception) { History.empty() } else History.empty()
+        // After start-up the screens are already reading the collection, so change it on the main thread.
+        if (ready) android.os.Handler(android.os.Looper.getMainLooper()).post { store.reconcile(cat) } else store.reconcile(cat)
         version++
     }
 

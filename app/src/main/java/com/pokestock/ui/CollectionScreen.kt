@@ -280,7 +280,7 @@ private fun SetView(s: CardSet) {
                 }
                 ActionButton(Icons.Outlined.Bolt, "Quick add", Modifier.weight(1f)) { Nav.page = "quick:" + s.key }
                 ActionButton(Icons.Outlined.IosShare, "Share missing", Modifier.weight(1f)) {
-                    Nav.share = ShareRequest("Missing from ${s.name}", ShareLists.missing(s, AppState.store.binderMode(s.key).ifEmpty { if (Nav.master) "master" else "base" }))
+                    Nav.share = ShareRequest("Missing from ${s.name}", ShareLists.missing(s, com.pokestock.data.Binder.modeOf(s).ifEmpty { if (Nav.master) "master" else "base" }))
                 }
             }
             Gap()
@@ -422,7 +422,7 @@ private fun BindersList() {
     val cat = AppState.catalog
     val list = remember(v, cat) {
         cat.sets.filter { AppState.store.binderMode(it.key).isNotEmpty() }.map { s ->
-            val mode = AppState.store.binderMode(s.key)
+            val mode = com.pokestock.data.Binder.modeOf(s)
             val pk = com.pokestock.data.Binder.pockets(s, mode)
             Triple(s, mode, pk.count { it.owned } to pk.size)
         }.sortedByDescending { it.first.date }

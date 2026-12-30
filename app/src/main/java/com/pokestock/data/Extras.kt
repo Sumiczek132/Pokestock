@@ -49,7 +49,7 @@ object ShareText {
     fun missing(set: CardSet, mode: String): String {
         val sb = StringBuilder("Missing from ${set.name} (${Binder.modeName(mode)})\n")
         Binder.pockets(set, mode).filter { !it.owned }.forEach { pk ->
-            sb.append(pk.card.localId).append(" ").append(pk.card.name)
+            sb.append(Binder.pocketNumber(set, pk.card)).append(" ").append(pk.card.name)
             if (mode != "base") sb.append(" – ").append(Labels.variantLabel(pk.card, pk.variant))
             sb.append('\n')
         }

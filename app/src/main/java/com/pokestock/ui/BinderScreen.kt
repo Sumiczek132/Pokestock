@@ -51,7 +51,7 @@ fun SetBinderScreen(setKey: String) {
     val p = P
     val set = AppState.catalog.setByKey[setKey] ?: run { Nav.page = null; return }
     val v = AppState.version
-    val mode = AppState.store.binderMode(setKey).ifEmpty { "base" }
+    val mode = Binder.modeOf(set).ifEmpty { "base" }
     var gapsOnly by remember { mutableStateOf(false) }
     val pockets = remember(v, setKey, mode) { Binder.pockets(set, mode) }
     val pages = pockets.chunked(PER_PAGE).mapIndexed { i, l -> i + 1 to l }
@@ -62,12 +62,8 @@ fun SetBinderScreen(setKey: String) {
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Segmented(Binder.MODES, mode) { AppState.store.setBinderMode(setKey, it) }
-                    Sub(when (mode) {
-                        "master" -> "Every card and every version, secret rares included."
-                        "base_rh" -> "Cards 1–${set.total.takeIf { it > 0 } ?: "end"}: the normal card plus its reverse holo where there is one."
-                        else -> "Cards 1–${set.total.takeIf { it > 0 } ?: "end"}, one pocket each. Secret rares and reverses aren't included."
-                    })
+                    Segmented(Binder.modes(set), mode) { AppState.store.setBinderMode(setKey, it) }
+                    Sub(Binder.describe(set, mode))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Stat("$have/${pockets.size}", "pockets filled", Modifier.weight(1f))
                         Stat("${pages.size}", "pages", Modifier.weight(1f))
@@ -83,7 +79,7 @@ fun SetBinderScreen(setKey: String) {
                     }
                 }
             }
-            items(shown, key = { it.first }) { (n, list) -> BinderPage(n, list.map { PocketView(it.card, it.variant, it.owned, it.card.localId, showVersion = mode != "base") }) }
+            items(shown, key = { it.first }) { (n, list) -> BinderPage(n, list.map { PocketView(it.card, it.variant, it.owned, Binder.pocketNumber(set, it.card), showVersion = mode != "base") }) }
         }
     }
 }

@@ -34,7 +34,7 @@ data class Spare(val card: Card, val variant: String, val owned: Int, val inTrad
 
 object Duplicates {
     /** Ball and energy pattern reverses are worth trading even when cheap. */
-    private fun isPattern(v: String) = v.startsWith("reverse-") || v.contains('+')
+    private fun isPattern(v: String) = v.startsWith("reverse-") || v.removeSuffix("+30th-anniversary").contains('+')
     /** Older cards are kept regardless of price. */
     private fun isVintage(c: Card) = c.set.date.isNotEmpty() && c.set.date < "2004-01-01"
 
@@ -42,38 +42,39 @@ object Duplicates {
      * Copies beyond the one you keep, not already in the trade binder. Commons, uncommons and plain holos
      * under £1 are left out, unless they're a pattern reverse or vintage.
      */
+    /** How many set binders you're tracking have a pocket for each "cardKey|variant". */
+    private fun binderPockets(): Map<String, Int> {
+        val out = HashMap<String, Int>()
+        val cat = AppState.catalog
+        for (set in cat.sets) {
+            val mode = com.pokestock.data.Binder.modeOf(set)
+            if (mode.isNotEmpty()) for ((c, v) in com.pokestock.data.Binder.slots(set, mode, cat)) out.merge(c.key + "|" + v, 1, Int::plus)
+        }
+        return out
+    }
+
     /**
-     * Copies you need to keep: one for the Pokédex binder if this card fills its slot, one for a set binder
-     * you're tracking if that binder has a pocket for this version, and always at least one.
+     * Copies you need to keep: one for the Pokédex binder if this card fills its slot, one for each set binder
+     * you're tracking that has a pocket for this version, and always at least one.
      */
-    fun keep(c: Card, variant: String): Int {
-        var n = 0
+    private fun keep(c: Card, variant: String, pockets: Map<String, Int>): Int {
+        var n = pockets[c.key + "|" + variant] ?: 0
         if (c.dex > 0 && AppState.store.binderCard(c.dex) == c.key) {
             val owned = AppState.store.ownedVariants(c.key).keys
             val dexVersion = com.pokestock.data.Binder.mainVariant(c).takeIf { it in owned } ?: owned.maxByOrNull { AppState.unitPrice(c, it) ?: 0 }
             if (dexVersion == variant) n++
         }
-        val mode = AppState.store.binderMode(c.set.key)
-        if (mode.isNotEmpty()) {
-            val main = com.pokestock.data.Binder.mainVariant(c)
-            val inSetBinder = when (mode) {
-                "master" -> true
-                "base_rh" -> com.pokestock.data.Binder.isBase(c) && (variant == main || variant == "reverse")
-                else -> com.pokestock.data.Binder.isBase(c) && variant == main
-            }
-            if (inSetBinder) n++
-        }
         return maxOf(1, n)
     }
 
-    fun find(): List<Spare> = AppState.holdings().mapNotNull { h ->
+    fun find(): List<Spare> { val pockets = binderPockets(); return AppState.holdings().mapNotNull { h ->
         val inTrade = AppState.store.tradeQty(h.card.key, h.variant)
-        val spare = h.qty - keep(h.card, h.variant) - inTrade
+        val spare = h.qty - keep(h.card, h.variant, pockets) - inTrade
         if (spare <= 0) return@mapNotNull null
         val each = AppState.unitPrice(h.card, h.variant) ?: 0
         val bulk = Labels.group(h.card.rarity) in setOf("cu", "other") && each < 100 && !isPattern(h.variant) && !isVintage(h.card)
         if (bulk) null else Spare(h.card, h.variant, h.qty, inTrade, spare, each)
-    }.sortedByDescending { it.each }
+    }.sortedByDescending { it.each } }
 }
 
 @Composable

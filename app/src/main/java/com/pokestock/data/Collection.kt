@@ -272,11 +272,62 @@ class CollectionStore(private val file: File, val doc: CollectionDoc, private va
         redo(doc.alerts, backup.alerts, { it.copy(t = t) }, { Stamped(-1, t) })
         backup.trades.forEach { (k, v) -> if (k !in doc.trades) doc.trades[k] = v }
         for (k in doc.binder.keys + backup.binder.keys) doc.binder[k] = Stamped(backup.binder[k]?.v ?: "", t)
+        moveCorrected(AppState.catalog)
         changed()
         flush()
     }
 
-    fun mergeIn(other: CollectionDoc): Int { val n = doc.merge(other); if (n > 0) { changed(); flush() }; return n }
+    fun mergeIn(other: CollectionDoc): Int {
+        val n = doc.merge(other)
+        val fixed = moveCorrected(AppState.catalog)
+        if (n > 0 || fixed > 0) { changed(); flush() }
+        return n
+    }
+
+    /** Moves copies saved under a finish the card database has since corrected. Returns how many entries moved. */
+    fun reconcile(cat: Catalog): Int { val n = moveCorrected(cat); if (n > 0) { changed(); flush() }; return n }
+
+    /**
+     * New timestamps are the old ones plus one, not "now": both phones then make exactly the same change on their
+     * own, and anything either phone changed later still wins when they sync.
+     */
+    private fun moveCorrected(cat: Catalog): Int {
+        var n = 0
+        fun target(k: String): String? {
+            val c = cat.byKey[k.substringBefore('|')] ?: return null
+            return Binder.correctedVariant(c, k.substringAfter('|'))?.let { "${c.key}|$it" }
+        }
+        for (k in doc.items.keys.toList()) {
+            val old = doc.items[k]!!; if (old.q <= 0) continue
+            val to = target(k) ?: continue
+            val cur = doc.items[to]
+            doc.items[to] = Item(old.q + (cur?.q ?: 0), listOfNotNull(old.added, cur?.added).filter { it.isNotEmpty() }.minOrNull() ?: "", maxOf(old.t, cur?.t ?: 0) + 1)
+            doc.items[k] = old.copy(q = 0, t = old.t + 1)
+            n++
+        }
+        for (k in doc.trade.keys.toList()) {
+            val old = doc.trade[k]!!; if (old.v <= 0) continue
+            val to = target(k) ?: continue
+            val cur = doc.trade[to]
+            doc.trade[to] = Stamped(old.v + (cur?.v ?: 0), maxOf(old.t, cur?.t ?: 0) + 1)
+            doc.trade[k] = Stamped(0, old.t + 1)
+            n++
+        }
+        for (m in listOf(doc.overrides, doc.alerts)) for (k in m.keys.toList()) {
+            val old = m[k]!!; if (old.v < 0) continue
+            val to = target(k) ?: continue
+            if ((m[to]?.v ?: -1) < 0) m[to] = Stamped(old.v, maxOf(old.t, m[to]?.t ?: 0) + 1)
+            m[k] = Stamped(-1, old.t + 1)
+            n++
+        }
+        for ((id, s) in doc.slabs.entries.toList().map { it.key to it.value }) {
+            if (s.deleted) continue
+            val to = target("${s.card}|${s.variant}") ?: continue
+            doc.slabs[id] = s.copy(variant = to.substringAfter('|'), t = s.t + 1)
+            n++
+        }
+        return n
+    }
     fun invalidate() { ownIndex = null; slabIndex = null }
 
     fun exportJson(): String = doc.toJson().toString()

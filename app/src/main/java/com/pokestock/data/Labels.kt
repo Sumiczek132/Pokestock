@@ -48,7 +48,8 @@ object Labels {
     )
     private val STAMP = mapOf(
         "set-logo" to "set stamp", "staff" to "staff", "player-rewards-program" to "Play! Points",
-        "professor-program" to "Professor", "pre-release" to "prerelease",
+        "professor-program" to "Professor", "pre-release" to "prerelease", "battle-deck" to "battle deck",
+        "pokemon-center" to "Pokémon Center",
     )
 
     private fun base(k: String) = k.substringBefore('+').substringBefore('~')
@@ -59,7 +60,8 @@ object Labels {
     fun variantLabel(card: Card, k: String): String {
         val b = base(k)
         var s = if (isRarityFinish(card, k)) card.rarity else VLABEL[b] ?: b.replace('-', ' ').replaceFirstChar { it.uppercase() }
-        val stamps = k.split('+').drop(1).map { it.substringBefore('~') }
+        // Every 30th Celebration card has the anniversary stamp, so it doesn't set a version apart.
+        val stamps = k.split('+').drop(1).map { it.substringBefore('~') }.filter { it != "30th-anniversary" }
         if (stamps.isNotEmpty()) s += " (" + stamps.joinToString(", ") { STAMP[it] ?: it.replace('-', ' ') } + ")"
         if (k.contains("~jumbo")) s += " (jumbo)"
         return s
@@ -68,7 +70,7 @@ object Labels {
     fun variantShort(card: Card, k: String): String {
         val b = base(k)
         var s = if (isRarityFinish(card, k)) rarityShort(card.rarity) else VSHORT[b] ?: b.take(2).uppercase()
-        if (k.contains('+')) s += "★"
+        if (k.removeSuffix("+30th-anniversary").contains('+')) s += "★"
         if (k.contains("~jumbo")) s += "J"
         return s
     }

@@ -93,7 +93,7 @@ fun QuickAddScreen(setKey: String) {
     Column(Modifier.fillMaxSize().background(p.bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
         PageHeader("Quick add · " + set.name) { if (session.total > 0) summary = true else Nav.page = null }
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Segmented(listOf("main" to "Normal / holo", "reverse" to "Reverse holo"), version) { version = it }
+            if (Binder.hasReverse(set)) Segmented(listOf("main" to "Normal / holo", "reverse" to "Reverse holo"), version) { version = it }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).background(p.surface).border(1.dp, p.line, RoundedCornerShape(12.dp))
                     .padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {

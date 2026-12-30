@@ -217,7 +217,7 @@ object Export {
 object ShareLists {
     fun missing(set: com.pokestock.data.CardSet, mode: String): List<ShareItem> =
         com.pokestock.data.Binder.pockets(set, mode).filter { !it.owned }.map { pk ->
-            ShareItem(pk.card, "${set.name} ${pk.card.numberLabel}" + if (mode != "base") " · " + com.pokestock.data.Labels.variantLabel(pk.card, pk.variant) else "",
+            ShareItem(pk.card, "${pk.card.set.name} ${pk.card.numberLabel}" + if (mode != "base") " · " + com.pokestock.data.Labels.variantLabel(pk.card, pk.variant) else "",
                 AppState.unitPrice(pk.card, pk.variant))
         }
 
