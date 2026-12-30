@@ -409,6 +409,8 @@ console.log(`Main/subset cards swapped to the right product: ${cmSwapped}`)
     rep.push({ set: s.name, id: s.id, cm: s.cm, n: cards.filter(c => c[0] === si).length, miss, left: s.cm ? (leftByExp.get(s.cm) || []).slice(0, 60) : [],
       topExp: [...tally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([e, n]) => [e, n, (leftByExp.get(e) || []).slice(0, 5)]) })
   })
+  // Everything Cardmarket sells in the 30th Celebration expansion that no card uses (cosmos holos, deck reverses...).
+  rep.push({ set: '30th extras', id: '30th-extras', cm: 6601, n: 0, miss: [], left: leftByExp.get(6601) || [], topExp: [] })
   fs.writeFileSync('/tmp/cm-report.json', JSON.stringify(rep))
 }
 console.log(`Cardmarket links filled in: ${cmFilled}; sets given an expansion: ${inferred.length}`)
