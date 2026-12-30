@@ -71,9 +71,11 @@ fun AddCustomSheet() {
             val dex = (1..Species.count).firstOrNull { n -> name.contains(Species.name(n), ignoreCase = true) } ?: 0
             val id = "c" + System.currentTimeMillis().toString(36)
             val cc = CustomCard(id, lang, set.trim(), number.trim(), name.trim(), rarity.trim(), dex, versions.toList(), System.currentTimeMillis())
-            AppState.store.addCustom(cc)
-            AppState.catalog.addCustom(cc)
-            versions.forEach { AppState.store.setQty(cc.key, it, 1) }
+            AppState.store.step("Added ${cc.name}") {
+                AppState.store.addCustom(cc)
+                AppState.catalog.addCustom(cc)
+                versions.forEach { AppState.store.setQty(cc.key, it, 1) }
+            }
             Nav.addCustom = false
             Nav.openCard(cc.key)
             say("Card added")

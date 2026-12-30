@@ -444,6 +444,15 @@ const picStats: any = { tried: 0, found: 0, missing: [] as string[] }
     }
   }
   await Promise.all(Array.from({ length: 6 }, worker))
+  const own = JSON.parse(fs.readFileSync(new URL('../data/extra-pictures.json', import.meta.url), 'utf8'))
+  picStats.own = []
+  for (const c of cards) {
+    const pics = own[sets[c[0]].k + ':' + c[1]]; if (!pics) continue
+    const r = await look(pics[0])
+    const ok = r.status === 200 && r.type.startsWith('image/') && r.size > 4000 && r.hash !== blank.hash
+    if (ok) c[8] = pics
+    picStats.own.push(`${c[1]} ${c[2]}: ${r.status} ${r.type.slice(0, 60)} ${r.size}`)
+  }
   console.log('Promo pictures:', JSON.stringify(picStats))
 }
 

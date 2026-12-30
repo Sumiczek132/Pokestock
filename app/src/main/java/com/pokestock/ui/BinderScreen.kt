@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -70,6 +71,10 @@ fun SetBinderScreen(setKey: String) {
                         Stat("${pockets.size - have}", "to find", Modifier.weight(1f))
                     }
                     ProgressBar(if (pockets.isEmpty()) 0f else have.toFloat() / pockets.size)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ActionButton(androidx.compose.material.icons.Icons.Outlined.ShoppingCart, "Cost to finish", Modifier.weight(1f)) { Nav.openPage("finish:$setKey", from = "binder:$setKey") }
+                        SavePicturesButton("$setKey|$mode", remember(setKey, mode, AppState.catalog) { Binder.slots(set, mode, AppState.catalog).map { it.first } }, Modifier.weight(1f))
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Switch(gapsOnly, { gapsOnly = it }, colors = SwitchDefaults.colors(checkedTrackColor = p.accent, checkedThumbColor = p.onAccent))
                         Spacer(Modifier.width(8.dp))

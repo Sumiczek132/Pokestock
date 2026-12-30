@@ -91,7 +91,9 @@ fun DuplicatesScreen() {
                 Sub("Spare copies that aren't in the trade binder yet. You keep one of each, or two when the card is in your Pokédex binder and a set binder you're tracking. Commons, uncommons and holos under £1 are left out, except pattern reverses and vintage.")
                 Gap(10.dp)
                 if (list.isNotEmpty()) Btn("Add all ${list.sumOf { it.spare }} spares to the trade binder (${pounds(total)})", Modifier.fillMaxWidth(), primary = true) {
-                    list.forEach { s -> AppState.store.setTradeQty(s.card.key, s.variant, s.inTrade + s.spare) }
+                    AppState.store.step("Added ${list.sumOf { it.spare }} spares to the trade binder") {
+                        list.forEach { s -> AppState.store.setTradeQty(s.card.key, s.variant, s.inTrade + s.spare) }
+                    }
                     say("Added to the trade binder")
                 } else EmptyState("No spares worth trading right now.")
                 Gap(6.dp)

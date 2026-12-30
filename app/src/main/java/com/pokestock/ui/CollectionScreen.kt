@@ -6,6 +6,8 @@ import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.PhotoSizeSelectLarge
+import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -104,6 +106,7 @@ fun CollectionScreen() {
     when (val s = Nav.openSet) {
         null -> SetList()
         "slabs" -> SlabList()
+        "jumbo" -> JumboList()
         else -> AppState.catalog.setByKey[s]?.let { SetView(it) } ?: run { Nav.openSet = null }
     }
 }
@@ -167,6 +170,9 @@ private fun SetList() {
         if (q.isEmpty()) item {
             Gap(14.dp)
             NavCard(Icons.Outlined.WorkspacePremium, "Graded slabs", "${slabs.size} slabs · " + pounds(slabs.sumOf { maxOf(0, it.price).toLong() })) { Nav.openSet = "slabs" }
+            Gap(8.dp)
+            val jumbo = remember(v, cat) { jumbos() }
+            NavCard(Icons.Outlined.PhotoSizeSelectLarge, "Jumbo cards", "${jumbo.filter { it.qty > 0 }.sumOf { it.qty }} owned · ${jumbo.size} in the card list") { Nav.openSet = "jumbo" }
         }
         if (lang == "ZH") item {
             Gap(); Panel { Text("Chinese set lists aren't in the card database yet, so this shows the Chinese cards you own. Full lists will follow when a source is found.", color = p.muted, fontSize = 14.sp) }
@@ -281,6 +287,13 @@ private fun SetView(s: CardSet) {
                 ActionButton(Icons.Outlined.Bolt, "Quick add", Modifier.weight(1f)) { Nav.page = "quick:" + s.key }
                 ActionButton(Icons.Outlined.IosShare, "Share missing", Modifier.weight(1f)) {
                     Nav.share = ShareRequest("Missing from ${s.name}", ShareLists.missing(s, com.pokestock.data.Binder.modeOf(s).ifEmpty { if (Nav.master) "master" else "base" }))
+                }
+            }
+            if (!s.custom) {
+                Gap(8.dp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ActionButton(Icons.Outlined.ShoppingCart, "Cost to finish", Modifier.weight(1f)) { Nav.openPage("finish:" + s.key) }
+                    SavePicturesButton(s.key, s.cards, Modifier.weight(1f))
                 }
             }
             Gap()

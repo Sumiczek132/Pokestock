@@ -46,10 +46,22 @@ object AppState {
         dir = ctx.filesDir
         prefs = ctx.getSharedPreferences("data", Context.MODE_PRIVATE)
         val doc = try { CollectionDoc.load(File(dir, "collection.json")) } catch (e: Exception) { CollectionDoc() }
-        store = CollectionStore(File(dir, "collection.json"), doc) { version++ }
+        store = CollectionStore(File(dir, "collection.json"), doc, deviceId(ctx)) { version++ }
+        store.onGain = { cards, slots -> Milestones.gained(ctx, cards, slots) }
         loadLocal()
         ready = true
         Backups.daily(ctx)
+    }
+
+    /** A name for this phone in the sync data. New for each install, and for a new phone set up from a copy of an old one. */
+    private fun deviceId(ctx: Context): String {
+        val p = ctx.getSharedPreferences("device", Context.MODE_PRIVATE)
+        @Suppress("HardwareIds")
+        val phone = (android.provider.Settings.Secure.getString(ctx.contentResolver, android.provider.Settings.Secure.ANDROID_ID) ?: "").hashCode().toString()
+        p.getString("id", null)?.let { if (p.getString("phone", "") == phone) return it }
+        val id = (1..6).map { "abcdefghjkmnpqrstuvwxyz23456789".random() }.joinToString("")
+        p.edit().putString("id", id).putString("phone", phone).commit()
+        return id
     }
 
     private fun loadLocal() {

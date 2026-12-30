@@ -144,6 +144,7 @@ fun PokestockRoot(startOnSync: Boolean) {
                 pg == "shop" -> ShopScreen()
                 pg == "dexbinder" -> DexBinderScreen()
                 pg.startsWith("binder:") -> SetBinderScreen(pg.removePrefix("binder:"))
+                pg.startsWith("finish:") -> FinishScreen(pg.removePrefix("finish:"))
                 pg.startsWith("quick:") -> QuickAddScreen(pg.removePrefix("quick:"))
                 else -> {}
             }
@@ -157,6 +158,12 @@ fun PokestockRoot(startOnSync: Boolean) {
         AnimatedVisibility(Nav.addCustom, enter = slideInVertically { it }, exit = slideOutVertically { it }) { AddCustomSheet() }
         if (Nav.fullImage != null) FullImage(Nav.fullImage!!)
         Nav.share?.let { ShareSheet(it) }
+        // Quick add and Scan have their own − button for a slip, and the bar would cover the number pad.
+        val pageNow = Nav.page ?: ""
+        val ownUndo = (pageNow == "scan" || pageNow.startsWith("quick:")) && Nav.card == null
+        if (!ownUndo && Nav.share == null) UndoBar(if (pageNow == "shop" && Nav.card == null) Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 60.dp)
+            else Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (Nav.page == null && Nav.card == null && Nav.slot == null) 74.dp else 16.dp))
+        MilestoneOverlay()
         BackHandler(Nav.share != null) { Nav.share = null }
         BackHandler(Nav.fullImage != null) { Nav.fullImage = null }
         BackHandler(Nav.addCustom && Nav.card == null) { Nav.addCustom = false }

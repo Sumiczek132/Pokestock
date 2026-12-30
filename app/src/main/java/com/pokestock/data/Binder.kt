@@ -82,13 +82,13 @@ object Binder {
             link.master.forEach { (k, r) -> addRange(k, r, false) }
             if (mode == "grand") {
                 link.promos.forEach { (k, r) -> addRange(k, r, true) }
-                set.cards.forEach { c -> c.variants.forEach { if (it.key != mainVariant(c)) out.add(c to it.key) } }
+                set.cards.forEach { c -> c.variants.forEach { if (it.key != mainVariant(c) && !it.key.contains('~')) out.add(c to it.key) } }
             }
             return out
         }
         for (c in set.cards) {
             when (mode) {
-                "master" -> AppState.versionsOf(c).forEach { v -> out.add(c to v) }
+                "master" -> AppState.versionsOf(c).forEach { v -> if (!v.contains('~')) out.add(c to v) }   // jumbos don't fit a pocket
                 "base_rh" -> if (isBase(c)) {
                     out.add(c to mainVariant(c))
                     if (c.variants.any { it.key == "reverse" }) out.add(c to "reverse")
@@ -98,6 +98,10 @@ object Binder {
         }
         return out
     }
+
+    /** Tracked set binders that could hold cards from [setKey]: its own, and any binder it's combined into. */
+    fun bindersFor(setKey: String): List<String> =
+        listOf(setKey) + LINKED.filter { (_, l) -> (l.master + l.promos).any { it.first == setKey } }.keys
 
     /** Number shown under a pocket: cards from another set in the same binder say which one. */
     fun pocketNumber(set: CardSet, c: Card): String = when {

@@ -1,0 +1,23 @@
+{
+  "_note": "Pictures the build can't match by itself: card -> [small, large]. Each is checked before use.",
+  "EN:30th-c:019": [
+    "https://images.scrydex.com/pokemon/me55c-99/small",
+    "https://images.scrydex.com/pokemon/me55c-99/large"
+  ],
+  "EN:30th-c:020": [
+    "https://images.scrydex.com/pokemon/me55c-100/small",
+    "https://images.scrydex.com/pokemon/me55c-100/large"
+  ],
+  "EN:30th-c:022": [
+    "https://images.scrydex.com/pokemon/me55c-106p/small",
+    "https://images.scrydex.com/pokemon/me55c-106p/large"
+  ],
+  "EN:mep:Museum": [
+    "https://www.pokebeach.com/news/2026/01/Pikachu_at_the_Museum_Promo.jpg",
+    "https://www.pokebeach.com/news/2026/01/Pikachu_at_the_Museum_Promo.jpg"
+  ],
+  "EN:svp:500": [
+    "https://archives.bulbagarden.net/media/upload/thumb/7/79/TerapagosFriendsSVPPromo.jpg/640px-TerapagosFriendsSVPPromo.jpg",
+    "https://archives.bulbagarden.net/media/upload/thumb/7/79/TerapagosFriendsSVPPromo.jpg/640px-TerapagosFriendsSVPPromo.jpg"
+  ]
+}
