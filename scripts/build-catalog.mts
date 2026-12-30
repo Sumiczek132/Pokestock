@@ -419,10 +419,6 @@ console.log(`Main/subset cards swapped to the right product: ${cmSwapped}`)
     rep.push({ set: s.name, id: s.id, cm: s.cm, n: cards.filter(c => c[0] === si).length, miss, left: s.cm ? (leftByExp.get(s.cm) || []).slice(0, 60) : [],
       topExp: [...tally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([e, n]) => [e, n, (leftByExp.get(e) || []).slice(0, 5)]) })
   })
-  // Recent products no card uses, by name: helps find ids for data/extra-versions.json.
-  const usedCm = new Set<number>(); for (const c of cards) for (const v of c[6]) if (v[1]) usedCm.add(v[1])
-  rep.push({ set: 'recent unused', id: 'recent-unused', cm: 0, n: 0, miss: [], topExp: [],
-    left: [...cmExp].filter(([id]) => id > 905000 && !usedCm.has(id)).map(([id, e]) => `${id} [${e}] ${cmNames.get(id)}`).slice(0, 3000) })
   fs.writeFileSync('/tmp/cm-report.json', JSON.stringify(rep))
 }
 console.log(`Cardmarket links filled in: ${cmFilled}; sets given an expansion: ${inferred.length}`)
