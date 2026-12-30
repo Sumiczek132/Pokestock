@@ -3,6 +3,7 @@
 // Pictures come from TCGdex; English cards TCGdex has no picture for fall back to pokemontcg.io.
 // Output is compact JSON the app loads into SQLite.
 import fs from 'node:fs'
+import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -404,6 +405,48 @@ console.log(`Main/subset cards swapped to the right product: ${cmSwapped}`)
   console.log(`Extra versions added: ${n}`)
 }
 
+/**
+ * Promos and energies are missing from both picture sources above, but the second source's image host has them under
+ * "<set>-<number>". Ask for each one and keep only links that really return a picture (not a "no image" stand-in).
+ */
+const picStats: any = { tried: 0, found: 0, missing: [] as string[] }
+{
+  const HOST: Record<string, string> = { mep: 'mep', svp: 'svp', swshp: 'swshp', mee: 'mee', sve: 'sve' }
+  const base = 'https://images.scrydex.com/pokemon/'
+  const look = async (url: string): Promise<{ status: number, type: string, size: number, hash: string }> => {
+    for (let i = 0; ; i++) {
+      try {
+        const r = await fetch(url, { signal: AbortSignal.timeout(20000) })
+        const b = Buffer.from(await r.arrayBuffer())
+        if (r.status >= 500 || r.status === 429) throw new Error('status ' + r.status)
+        return { status: r.status, type: r.headers.get('content-type') || '', size: b.length, hash: createHash('sha1').update(b).digest('hex') }
+      } catch (e) {
+        if (i >= 3) return { status: 0, type: String(e), size: 0, hash: '' }
+        await new Promise(ok => setTimeout(ok, 1500 * (i + 1)))
+      }
+    }
+  }
+  const blank = await look(base + 'mep-9999/small')
+  picStats.blank = [blank.status, blank.type, blank.size]
+  const todo = cards.filter(c => c[8] === 0 && sets[c[0]].lang === 'EN' && HOST[sets[c[0]].id])
+  const seen = new Map<string, string>()
+  let next = 0
+  const worker = async () => {
+    while (next < todo.length) {
+      const c = todo[next++]
+      const id = HOST[sets[c[0]].id] + '-' + String(c[1]).replace(/^0+(?=\d)/, '')
+      picStats.tried++
+      const r = await look(`${base}${id}/small`)
+      const ok = r.status === 200 && r.type.startsWith('image/') && r.size > 4000 && r.hash !== blank.hash && !seen.has(r.hash)
+      if (r.hash) seen.set(r.hash, id)
+      if (ok) { c[8] = [`${base}${id}/small`, `${base}${id}/large`]; picStats.found++ }
+      else picStats.missing.push(`${id} ${c[2]} (${r.status} ${r.size})`)
+    }
+  }
+  await Promise.all(Array.from({ length: 6 }, worker))
+  console.log('Promo pictures:', JSON.stringify(picStats))
+}
+
 // Report of cards still without a Cardmarket link, with what Cardmarket has left in that expansion.
 {
   const used = new Set<number>(); for (const c of cards) for (const v of c[6]) if (v[1]) used.add(v[1])
@@ -425,7 +468,7 @@ console.log(`Cardmarket links filled in: ${cmFilled}; sets given an expansion: $
 console.log(inferred.join('\n'))
 
 console.log(`Cardmarket links checked: ${cmChecked}, corrected: ${cmFixed}`)
-const out = { v: 1, built: new Date().toISOString(), stats: { cmChecked, cmFixed, cmFilled, cmSwapped, inferred: inferred.length, cmProducts: cmNames.size }, sets, cards }
+const out = { v: 1, built: new Date().toISOString(), stats: { cmChecked, cmFixed, cmFilled, cmSwapped, inferred: inferred.length, cmProducts: cmNames.size, pics: picStats }, sets, cards }
 fs.writeFileSync(outFile, JSON.stringify(out))
 console.log(`Japanese cards named from Cardmarket: ${jaNamed}`)
 const sample = cards.filter(c => sets[c[0]].lang === 'JA' && c[7]).slice(0, 8).map(c => c[2] + ' / ' + c[7])
