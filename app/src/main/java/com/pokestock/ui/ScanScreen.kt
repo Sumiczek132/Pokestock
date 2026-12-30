@@ -180,6 +180,8 @@ fun ScanScreen() {
             AndroidView({ previewView }, Modifier.fillMaxSize())
             DisposableEffect(Unit) {
                 val exec = Executors.newSingleThreadExecutor()
+                // Results can arrive just after leaving the screen, when exec no longer takes work.
+                val safe = java.util.concurrent.Executor { job -> runCatching { exec.execute(job) } }
                 val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
                 val providerFuture = ProcessCameraProvider.getInstance(ctx)
                 val busy = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -204,14 +206,14 @@ fun ScanScreen() {
                         val h = (if (rot % 180 == 0) cut.height else cut.width).toFloat()
                         runCatching {
                             recognizer.process(InputImage.fromBitmap(cut, rot))
-                                .addOnSuccessListener(exec) { r ->
+                                .addOnSuccessListener(safe) { r ->
                                     val lines = r.textBlocks.flatMap { it.lines }.mapNotNull { l ->
                                         l.boundingBox?.let { ReadLine(l.text, it.exactCenterX() / w, it.exactCenterY() / h) }
                                     }
                                     val reading = runCatching { ScanMatch.read(lines, AppState.catalog) }.getOrNull()
                                     previewView.post { if (!gone) latest(reading) }
                                 }
-                                .addOnCompleteListener(exec) { busy.set(false) }
+                                .addOnCompleteListener(safe) { busy.set(false) }
                         }.onFailure { busy.set(false) }
                     }
                     val rotation = previewView.display?.rotation ?: android.view.Surface.ROTATION_0
@@ -302,7 +304,7 @@ fun ScanScreen() {
                         color = p.fg, style = Type.strong, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(4.dp))
                     if (session.total > 0) Btn("Finish", primary = card == null) { summary = true }
                 }
-                if (choices.isEmpty() && card == null) session.log.take(2).forEach { e -> SessionRow(e, session) }
+                if (choices.isEmpty() && card == null) session.log.take(1).forEach { e -> SessionRow(e, session) }
             }
         }
     }
