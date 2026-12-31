@@ -30,6 +30,12 @@ jobs:
         run: git clone --depth 1 https://github.com/tcgdex/cards-database.git /tmp/cards-database
       - name: Get second picture source
         run: git clone --depth 1 https://github.com/PokemonTCG/pokemon-tcg-data.git /tmp/ptcg
+      - name: Get Chinese sets and Japanese pictures (CardCorpus, CC BY 4.0)
+        run: |
+          # If this source is ever unavailable, stop here: yesterday's data stays up instead of losing every Chinese card.
+          git clone -q --depth 1 --filter=blob:none --no-checkout https://github.com/cardcorpus/pokemon-card-dataset.git /tmp/cardcorpus
+          cd /tmp/cardcorpus && git checkout -q HEAD -- v1/sets/zh-hans v1/sets/japanese v1/sets/english v1/marketplaces/zh-hans
+          test "$(ls v1/sets/zh-hans | wc -l)" -ge 100
       - name: Get Cardmarket product names
         run: curl -fsSL https://downloads.s3.cardmarket.com/productCatalog/productList/products_singles_6.json -o /tmp/cm-products.json || echo '{}' > /tmp/cm-products.json
       - name: Get picture index
@@ -38,12 +44,14 @@ jobs:
         run: |
           if git ls-remote --exit-code --heads origin data >/dev/null; then
             git fetch --depth 1 origin data
-            git show origin/data:history.json.gz > /tmp/history-prev.json.gz && gunzip -f /tmp/history-prev.json.gz || true
+            (git show origin/data:history-full.json.gz > /tmp/history-prev.json.gz || git show origin/data:history.json.gz > /tmp/history-prev.json.gz) && gunzip -f /tmp/history-prev.json.gz || true
           fi
       - name: Build catalogue
+        env:
+          CARDCORPUS_DIR: /tmp/cardcorpus
         run: npx tsx scripts/build-catalog.mts /tmp/cards-database /tmp/catalog.json /tmp/datas.json /tmp/ptcg /tmp/cm-products.json
       - name: Build prices and history
-        run: node scripts/build-prices.mjs /tmp/catalog.json /tmp/prices.json /tmp/history-prev.json /tmp/history.json
+        run: node scripts/build-prices.mjs /tmp/catalog.json /tmp/prices.json /tmp/history-prev.json /tmp/history.json /tmp/history-legacy.json /tmp/history.bin
       - name: Publish to the data branch
         run: |
           set -e
@@ -52,7 +60,9 @@ jobs:
           gzip -9 -c /tmp/catalog.json > catalog.json.gz
           [ -f /tmp/cm-report.json ] && gzip -9 -c /tmp/cm-report.json > cm-report.json.gz || true
           gzip -9 -c /tmp/prices.json > prices.json.gz
-          gzip -9 -c /tmp/history.json > history.json.gz
+          gzip -9 -c /tmp/history.json > history-full.json.gz
+          gzip -9 -c /tmp/history-legacy.json > history.json.gz
+          gzip -9 -c /tmp/history.bin > history.bin.gz
           node -e "
             const fs=require('fs');const c=JSON.parse(fs.readFileSync('/tmp/catalog.json'));
             const size=f=>fs.statSync(f).size;

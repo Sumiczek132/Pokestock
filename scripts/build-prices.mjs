@@ -1,10 +1,10 @@
 // Downloads Cardmarket's public Pokémon price guide and the ECB EUR→GBP rate,
 // keeps only products in the catalogue, writes today's prices in pence, and
 // rolls them into a bounded price history (35 daily points + 52 weekly points).
-// Usage: node scripts/build-prices.mjs <catalog.json> <prices-out.json> [history-prev.json] [history-out.json]
+// Usage: node scripts/build-prices.mjs <catalog.json> <prices-out.json> [history-prev.json] [history-out.json] [history-legacy.json] [history.bin]
 import fs from 'node:fs'
 
-const [, , catalogFile, outFile, prevHistFile, histOutFile] = process.argv
+const [, , catalogFile, outFile, prevHistFile, histOutFile, legacyFile, binFile] = process.argv
 const catalog = JSON.parse(fs.readFileSync(catalogFile, 'utf8'))
 const wanted = new Set()
 for (const c of catalog.cards) for (const [, cm] of c[6]) if (cm) wanted.add(cm)
@@ -60,5 +60,28 @@ if (histOutFile) {
   if (lastWeek === wk(date)) h.weeks[h.weeks.length - 1] = date
   push(h.weeks, h.w, 52, date)
   fs.writeFileSync(histOutFile, JSON.stringify(h))
+  // App versions up to 0.1.21 read the text version, which got slow to open. Give them a short one: cards worth £1+.
+  if (legacyFile) {
+    const big = o => Object.fromEntries(Object.entries(o).filter(([id]) => prices[id] && Math.max(prices[id][0], prices[id][3]) >= 100))
+    fs.writeFileSync(legacyFile, JSON.stringify({ v: 1, days: h.days, d: big(h.d), weeks: h.weeks, w: big(h.w) }))
+  }
+  // Compact version: "PH02", dates, then for each product its position, then the points as small steps up and down.
+  if (binFile) {
+    const ids = [...new Set([...Object.keys(h.d), ...Object.keys(h.w)])].map(Number).filter(Number.isInteger).sort((a, b) => a - b)
+    const body = []
+    const varint = n => { while (n > 127) { body.push((n & 127) | 128); n = Math.floor(n / 128) } body.push(n) }
+    const col = xs => {
+      if (!xs || !xs.some(Boolean)) { body.push(0); return }
+      varint(xs.length); let last = 0
+      for (const x of xs) { const d = x - last; varint(d >= 0 ? d * 2 : -d * 2 - 1); last = x }
+    }
+    const offs = ids.map(id => { const at = body.length; col(h.d[id]?.[0]); col(h.d[id]?.[1]); col(h.w[id]?.[0]); col(h.w[id]?.[1]); return at })
+    const head = []
+    const int = n => { const b = Buffer.alloc(4); b.writeInt32BE(n); head.push(b) }
+    head.push(Buffer.from('PH02'))
+    for (const dates of [h.days, h.weeks]) { int(dates.length); for (const d of dates) int(Number(d.replace(/-/g, ''))) }
+    int(ids.length); ids.forEach(int); offs.forEach(int); int(body.length)
+    fs.writeFileSync(binFile, Buffer.concat([...head, Buffer.from(body)]))
+  }
   console.log(`history: ${h.days.length} days, ${h.weeks.length} weeks, ${Object.keys(h.d).length} products`)
 }

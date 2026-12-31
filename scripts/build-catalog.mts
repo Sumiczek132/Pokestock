@@ -477,7 +477,112 @@ console.log(`Cardmarket links filled in: ${cmFilled}; sets given an expansion: $
 console.log(inferred.join('\n'))
 
 console.log(`Cardmarket links checked: ${cmChecked}, corrected: ${cmFixed}`)
-const out = { v: 1, built: new Date().toISOString(), stats: { cmChecked, cmFixed, cmFilled, cmSwapped, inferred: inferred.length, cmProducts: cmNames.size, pics: picStats }, sets, cards }
+// ---------- CardCorpus: Simplified Chinese sets, and pictures the other sources don't have ----------
+// Data: CardCorpus (https://github.com/cardcorpus/pokemon-card-dataset), CC BY 4.0. Pictures are linked, not copied.
+// A picture is stored as "c:<id>"; the app turns it into an address on img.cardcorpus.com.
+const ccStats: any = { zhSets: 0, zhCards: 0, zhLinked: 0, jaPics: 0, enPics: 0, jaMissing: {} as Record<string, number> }
+const ccDir = process.env.CARDCORPUS_DIR || ''
+if (ccDir && fs.existsSync(path.join(ccDir, 'v1', 'sets'))) {
+  const readAll = (catalog: string) => {
+    const dir = path.join(ccDir, 'v1', 'sets', catalog)
+    return fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith('.json')).sort().map(f => ({ file: f, d: JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')) })) : []
+  }
+  const short = (c: any) => String(c.number?.short || c.id)
+  const num = (x: string) => numKey(String(x).split('/')[0])
+  const pic = (c: any) => c.picture?.front?.image ? 'c:' + c.picture.front.image : 0
+
+  // --- pictures for Japanese (and the odd English) cards ---
+  const JA_ALIAS: Record<string, string> = {
+    VS1: 'pokemon-vs', web1: 'pokemon-web', E1: 'expedition-expansion', E2: 'the-town-on-no-map', E3: 'wind-from-the-sea', E4: 'split-earth', E5: 'mysterious-mountains',
+    neo1: 'gold-silver-to-a-new-world-neo-genesis', neo2: 'crossing-the-ruins-neo-discovery', neo3: 'awakening-legends-neo-revelation', neo4: 'darkness-and-to-light-neo-destiny',
+    PMCG1: 'expansion-pack-base-set', PMCG2: 'pokemon-jungle', PMCG3: 'mystery-of-the-fossils', PMCG4: 'rocket-gang', PMCG5: 'leader-s-stadium-gym-heroes', PMCG6: 'challenge-from-the-darkness-gym-challenge',
+    ADV1: 'adv-expansion-pack', PCG1: 'flight-of-legends', PCG2: 'clash-of-the-blue-sky', PCG3: 'rocket-gang-strikes-back', PCG4: 'golden-sky-silvery-ocean', PCG5: 'mirage-forest',
+    PCG6: 'holon-research-tower', PCG7: 'holon-phantom', PCG8: 'miracle-crystal', PCG9: 'offense-and-defense-of-the-furthest-ends', BW8a: 'spiral-force',
+    SM1p: 'enhanced-expansion-pack-sun-moon', SM2p: 'facing-a-new-trial', SM3p: 'shining-legends', SM4p: 'gx-battle-boost', SM5p: 'ultra-force',
+  }
+  const same = (n: string) => n.normalize('NFKC').toLowerCase().replace(/[\s・･'’.\-]/g, '')
+  const fillPics = (lang: string, catalog: string) => {
+    const all = readAll(catalog)
+    const byCode = new Map<string, any[]>(), byId = new Map<string, any>(), byName = new Map<string, any[]>()
+    const put = (m: Map<string, any[]>, k: string, v: any) => { if (!k) return; if (!m.has(k)) m.set(k, []); m.get(k)!.push(v) }
+    for (const { file, d } of all) { byId.set(file.replace('.json', ''), d); put(byCode, String(d.code || '').toUpperCase(), d); put(byName, norm(d.englishName || d.name || ''), d) }
+    sets.forEach((s, si) => {
+      if (s.lang !== lang) return
+      const want = cards.filter(c => c[0] === si && c[8] === 0)
+      if (!want.length) return
+      const from = lang === 'JA' ? (JA_ALIAS[s.id] ? [byId.get(JA_ALIAS[s.id])].filter(Boolean) : byCode.get(s.id.toUpperCase()) || []) : byName.get(norm(s.name)) || []
+      const pool = from.flatMap((d: any) => d.cards).filter((h: any) => h.picture?.front?.image)
+      if (!pool.length) { if (lang === 'JA') ccStats.jaMissing[s.id] = want.length; return }
+      const agrees = (c: any, h: any) => (c[4] > 0 && h.species?.some((x: any) => x.id === c[4])) || [h.name, h.englishName].some(n => n && [c[2], c[7]].some(m => m && same(m) === same(n)))
+      const used = new Set<any>()
+      const take = (c: any, h: any) => { c[8] = pic(h); used.add(h); if (lang === 'JA') ccStats.jaPics++; else ccStats.enPics++ }
+      // Same number, and the Pokémon or the name agrees too.
+      for (const c of want) { const h = pool.find((h: any) => num(short(h)) === num(c[1]) && agrees(c, h)); if (h) take(c, h) }
+      // Old Japanese sets have no numbers on the cards, so the sources count differently: go by name, in order.
+      for (const c of want) if (c[8] === 0) {
+        const named = pool.filter((h: any) => !used.has(h) && [h.name, h.englishName].some(n => n && [c[2], c[7]].some(m => m && same(m) === same(n))))
+        if (named.length) take(c, named[0])
+      }
+      // Same number in a set numbered the same way throughout, where only the spelling of the name differs.
+      const matched = want.filter(c => c[8] !== 0).length
+      if (matched >= want.length * 0.8) for (const c of want) if (c[8] === 0) { const h = pool.find((h: any) => !used.has(h) && num(short(h)) === num(c[1])); if (h) take(c, h) }
+      const left = want.filter(c => c[8] === 0).length
+      if (left && lang === 'JA') ccStats.jaMissing[s.id] = left
+    })
+  }
+  fillPics('JA', 'japanese')
+  fillPics('EN', 'english')
+
+  // --- Simplified Chinese sets ---
+  const FINISH: Record<string, string> = {
+    non_holo: 'normal', holo: 'holo', reverse_holo: 'reverse', master_ball: 'reverse-masterball', poke_ball: 'reverse-pokeball', energy_symbol: 'reverse-energy',
+    stars: 'holo-stars', rotary: 'holo-rotary', mirror_holo: 'holo-mirror', glitter_holo: 'holo-glitter', cracked_ice_holo: 'holo-cracked-ice',
+  }
+  const slug = (x: string) => x.toLowerCase().replace(/_stamp$/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  const img = (id?: string) => id ? `https://img.cardcorpus.com/s1/240/${id}.avif` : ''
+  const taken = new Set<string>()
+  for (const { file, d } of readAll('zh-hans')) {
+    const mf = path.join(ccDir, 'v1', 'marketplaces', 'zh-hans', file)
+    const market = fs.existsSync(mf) ? JSON.parse(fs.readFileSync(mf, 'utf8')).cards || {} : {}
+    let code = String(d.code || (d.type === 'energy' ? 'SVEC' : slug(file.replace('.json', ''))))
+    if (taken.has(code)) code += '-' + slug(file.replace('.json', ''))
+    taken.add(code)
+    const printed = Number(d.printedTotal) || 0
+    const era = d.era?.englishName || 'Other'
+    const si = sets.length
+    sets.push({
+      k: 'ZH:' + code, lang: 'ZH', id: code, name: d.englishName || d.name, nameEn: d.englishName || '',
+      series: era + (['deck', 'box', 'prize', 'energy'].includes(d.type) ? ' · decks & boxes' : ''), serieId: '', date: String(d.released?.date || ''),
+      // Gem Packs print "/07" (versions per Pokémon), which isn't the size of the set.
+      total: printed < 20 && d.cards.length > printed * 3 ? 0 : printed,
+      abbr: code, cm: 0, logo: img(d.logo), symbol: img(d.symbol),
+    })
+    const seen = new Set<string>()
+    for (const c of d.cards) {
+      let id = short(c).replace(/[|:]/g, '-'); if (seen.has(id)) id = String(c.id).replace(/[|:]/g, '-'); if (seen.has(id)) continue
+      seen.add(id)
+      const vs: [string, number][] = []
+      for (const v of c.variants || []) {
+        let k = FINISH[v.finish] || (v.finish ? 'holo-' + slug(v.finish) : 'normal')
+        if (v.stamp) k += '+' + slug(String(v.stamp))
+        if (v.size && v.size !== 'standard') k += '~' + slug(String(v.size))
+        if (vs.some(x => x[0] === k)) k += (k.includes('+') ? '-' : '+') + slug(String(v.id))
+        if (vs.some(x => x[0] === k)) continue
+        const cm = Number(market[c.id]?.variants?.[v.id]?.cardmarket?.product) || 0
+        if (cm) ccStats.zhLinked++
+        vs.push([k, cm])
+      }
+      if (!vs.length) vs.push(['normal', 0])
+      const rarity = String(c.rarity || '').replace(/\s*\([^)]*\)$/, '')
+      cards.push([si, id, c.englishName || c.name, rarity, Number(c.species?.[0]?.id) || 0, String(c.cardType || '').slice(0, 1).toUpperCase(), vs, c.name && c.name !== c.englishName ? c.name : '', pic(c)])
+      ccStats.zhCards++
+    }
+    ccStats.zhSets++
+  }
+  console.log('CardCorpus:', JSON.stringify(ccStats))
+}
+
+const out = { v: 1, built: new Date().toISOString(), stats: { cmChecked, cmFixed, cmFilled, cmSwapped, inferred: inferred.length, cmProducts: cmNames.size, pics: picStats, cc: ccStats }, sets, cards }
 fs.writeFileSync(outFile, JSON.stringify(out))
 console.log(`Japanese cards named from Cardmarket: ${jaNamed}`)
 const sample = cards.filter(c => sets[c[0]].lang === 'JA' && c[7]).slice(0, 8).map(c => c[2] + ' / ' + c[7])
