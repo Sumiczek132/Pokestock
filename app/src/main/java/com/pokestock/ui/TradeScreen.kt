@@ -271,7 +271,7 @@ private fun IncomingPicker() {
     SheetFrame("Add a card you're getting", { if (chosen != null) chosen = null else TradeState.picking = false }) {
         val c = chosen
         if (c == null) {
-            Segmented(listOf("EN" to "English", "JA" to "Japanese"), lang) { lang = it }
+            Segmented(listOf("EN" to "English", "JA" to "Japanese", "ZH" to "Chinese"), lang) { lang = it }
             SearchField(q, "Name, set or number") { q = it }
             hits.forEach { card -> CardRow(card) { chosen = card; variant = AppState.versionsOf(card).first(); qty = 1 } }
             if (q.trim().length >= 2 && hits.isEmpty()) Sub("No cards match.")

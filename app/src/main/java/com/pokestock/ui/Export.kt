@@ -226,7 +226,7 @@ object ShareLists {
         val slot = AppState.store.doc.slotWants.filter { it.value.v }.keys.mapNotNull { cat.byKey[it.substringAfter('|')] }.filter { AppState.store.total(it.key) == 0 }
         val wish = AppState.store.wishList().mapNotNull { cat.byKey[it] }
         return (slot + wish).distinctBy { it.key }.sortedWith(compareBy({ it.set.name }, { it.localId })).map { c ->
-            ShareItem(c, "${c.set.name} ${c.numberLabel}" + if (c.set.lang == "JA") " · Japanese" else "", AppState.lowPrice(c))
+            ShareItem(c, "${c.set.name} ${c.numberLabel}" + when (c.set.lang) { "JA" -> " · Japanese"; "ZH" -> " · Chinese"; else -> "" }, AppState.lowPrice(c))
         }
     }
 }

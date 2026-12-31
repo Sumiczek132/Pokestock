@@ -24,7 +24,7 @@ object Labels {
         "Classic Collection" to "CLC", "Rare BREAK" to "BRK", "Rare Holo V" to "V", "Rare Holo VMAX" to "VMAX",
         "Rare Holo VSTAR" to "VSTAR", "Rare Holo GX" to "GX", "Rare Holo EX" to "EX", "Full Art Trainer" to "FA",
         "Rare Ultra" to "UR", "Rare Secret" to "SR", "Rare Rainbow" to "RBW", "Character Rare" to "CHR",
-        "Character Super Rare" to "CSR", "Crown" to "CR",
+        "Character Super Rare" to "CSR", "Crown" to "CR", "Triple Rare" to "RRR", "Shiny Super Rare" to "SSR", "Prism Rare" to "PRI", "Futuristic Rare" to "FUR",
     )
 
     fun rarityShort(r: String): String = SHORT[r] ?: r.split(" ").filter { it.isNotEmpty() }.joinToString("") { it.take(1) }.take(4)
@@ -38,18 +38,19 @@ object Labels {
         "metal-gold" to "Gold metal", "1st-edition" to "1st Edition", "promo-stamp" to "Promo stamp",
         "holo-galaxy" to "Galaxy holo", "reverse-galaxy" to "Galaxy reverse", "holo-tinsel" to "Tinsel holo",
         "reverse-tinsel" to "Tinsel reverse", "reverse-cracked-ice" to "Cracked ice", "normal-league" to "League",
-        "reverse-league" to "League reverse",
+        "reverse-league" to "League reverse", "holo-stars" to "Star pattern", "holo-rotary" to "Rotary pattern",
+        "holo-mirror" to "Mirror holo", "holo-glitter" to "Glitter holo", "holo-cracked-ice" to "Cracked ice holo",
     )
     private val VSHORT = mapOf(
         "normal" to "N", "holo" to "H", "reverse" to "RH", "reverse-pokeball" to "PB", "reverse-masterball" to "MB",
         "reverse-energy" to "E", "reverse-duskball" to "DB", "reverse-loveball" to "LB", "reverse-friendball" to "FB",
         "reverse-quickball" to "QB", "reverse-team-rocket" to "TR", "holo-cosmos" to "CH", "reverse-cosmos" to "CR",
-        "holo-gold" to "G", "1st-edition" to "1E",
+        "holo-gold" to "G", "1st-edition" to "1E", "holo-stars" to "ST", "holo-rotary" to "RO", "holo-mirror" to "MI", "holo-glitter" to "GL", "holo-cracked-ice" to "CI",
     )
     private val STAMP = mapOf(
         "set-logo" to "set stamp", "staff" to "staff", "player-rewards-program" to "Play! Points",
         "professor-program" to "Professor", "pre-release" to "prerelease", "battle-deck" to "battle deck",
-        "pokemon-center" to "Pokémon Center",
+        "pokemon-center" to "Pokémon Center", "gem-pack" to "Gem Pack stamp",
     )
 
     private fun base(k: String) = k.substringBefore('+').substringBefore('~')

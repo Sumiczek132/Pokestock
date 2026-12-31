@@ -85,64 +85,53 @@ class Prices(val date: String, private val map: HashMap<Int, IntArray>) {
     }
 }
 
-/** Price history: up to 35 daily and 52 weekly points per product. */
-class History(val days: List<String>, val weeks: List<String>, private val d: HashMap<Int, Array<IntArray>>, private val w: HashMap<Int, Array<IntArray>>) {
+/**
+ * Price history: up to 35 daily and 52 weekly points per product. Kept packed and only unpacked for the card you
+ * look at, so it opens in a moment and takes little memory. Written by scripts/build-prices.mjs ("PH02").
+ */
+class History(val days: List<String>, val weeks: List<String>, private val ids: IntArray, private val offs: IntArray, private val body: ByteArray) {
+
+    /** daily, daily holo, weekly, weekly holo; null if the product has no history. */
+    private fun unpack(cm: Int): Array<IntArray>? {
+        val at = java.util.Arrays.binarySearch(ids, cm)
+        if (at < 0) return null
+        var pos = offs[at]
+        fun varint(): Int { var x = 0; var sh = 0; while (true) { val b = body[pos++].toInt(); x = x or ((b and 127) shl sh); if (b >= 0) return x; sh += 7 } }
+        return Array(4) {
+            var last = 0
+            IntArray(varint()) { val z = varint(); last += if (z and 1 == 0) z ushr 1 else -((z ushr 1) + 1); last }
+        }
+    }
 
     /** Points (date, pence) for one version, oldest first, weekly then daily. */
     fun series(card: Card, variantKey: String): List<Pair<String, Int>> {
         val v = card.variants.firstOrNull { it.key == variantKey } ?: return emptyList()
         if (v.cm == 0) return emptyList()
+        val s = unpack(v.cm) ?: return emptyList()
         val shared = card.variants.any { it.cm == v.cm && !it.key.startsWith("reverse") }
         val rev = variantKey.startsWith("reverse")
-        val hasHolo = (d[v.cm]?.get(1)?.any { it > 0 } == true) || (w[v.cm]?.get(1)?.any { it > 0 } == true)
+        val hasHolo = s[1].any { it > 0 } || s[3].any { it > 0 }
         val col = if (rev && (shared || hasHolo)) 1 else 0
         val out = ArrayList<Pair<String, Int>>()
         val firstDay = days.firstOrNull() ?: "9999"
-        w[v.cm]?.let { s -> for (i in weeks.indices) if (weeks[i] < firstDay && i < s[col].size && s[col][i] > 0) out.add(weeks[i] to s[col][i]) }
-        d[v.cm]?.let { s -> for (i in days.indices) if (i < s[col].size && s[col][i] > 0) out.add(days[i] to s[col][i]) }
+        val w = s[2 + col]; val d = s[col]
+        for (i in weeks.indices) if (weeks[i] < firstDay && i < w.size && w[i] > 0) out.add(weeks[i] to w[i])
+        for (i in days.indices) if (i < d.size && d[i] > 0) out.add(days[i] to d[i])
         return out
     }
 
     companion object {
-        fun empty() = History(emptyList(), emptyList(), HashMap(), HashMap())
+        fun empty() = History(emptyList(), emptyList(), IntArray(0), IntArray(0), ByteArray(0))
 
         fun load(file: File): History {
-            val days = ArrayList<String>(); val weeks = ArrayList<String>()
-            val d = HashMap<Int, Array<IntArray>>(); val w = HashMap<Int, Array<IntArray>>()
-            GZIPInputStream(file.inputStream().buffered(1 shl 16)).use { gz ->
-                val r = JsonReader(InputStreamReader(gz, Charsets.UTF_8))
-                r.beginObject()
-                while (r.hasNext()) {
-                    when (r.nextName()) {
-                        "days" -> { r.beginArray(); while (r.hasNext()) days.add(r.nextString()); r.endArray() }
-                        "weeks" -> { r.beginArray(); while (r.hasNext()) weeks.add(r.nextString()); r.endArray() }
-                        "d" -> readSeries(r, d)
-                        "w" -> readSeries(r, w)
-                        else -> r.skipValue()
-                    }
-                }
-                r.endObject()
-            }
-            return History(days, weeks, d, w)
-        }
-
-        private fun readSeries(r: JsonReader, into: HashMap<Int, Array<IntArray>>) {
-            r.beginObject()
-            while (r.hasNext()) {
-                val id = r.nextName().toIntOrNull()
-                if (id == null) { r.skipValue(); continue }
-                val cols = ArrayList<IntArray>(2)
-                r.beginArray()
-                while (r.hasNext()) {
-                    val xs = ArrayList<Int>()
-                    r.beginArray(); while (r.hasNext()) xs.add(r.nextString().toDoubleOrNull()?.toInt() ?: 0); r.endArray()
-                    cols.add(xs.toIntArray())
-                }
-                r.endArray()
-                while (cols.size < 2) cols.add(IntArray(0))
-                into[id] = arrayOf(cols[0], cols[1])
-            }
-            r.endObject()
+            val all = java.nio.ByteBuffer.wrap(GZIPInputStream(file.inputStream().buffered(1 shl 16)).use { it.readBytes() })
+            require(all.int == 0x50483032) { "unknown history file" }
+            fun dates() = List(all.int) { val n = all.int; "%04d-%02d-%02d".format(java.util.Locale.ROOT, n / 10000, n / 100 % 100, n % 100) }
+            val days = dates(); val weeks = dates()
+            val n = all.int
+            val ids = IntArray(n) { all.int }; val offs = IntArray(n) { all.int }
+            val body = ByteArray(all.int).also { all.get(it) }
+            return History(days, weeks, ids, offs, body)
         }
     }
 }

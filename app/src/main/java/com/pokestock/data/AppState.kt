@@ -8,6 +8,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -38,18 +40,32 @@ object AppState {
     private var prefs: android.content.SharedPreferences? = null
     var loadError by mutableStateOf("")
     private val lock = Mutex()
+    private val initLock = Mutex()
+    /** How long the last start took, and what it was spent on (shown on the Sync screen). */
+    var loadMs = 0L; private set
+    var loadParts = ""; private set
 
     val lastPriceDate: String get() = prices.date
     fun priceAgeDays(): Long? = prices.date.takeIf { it.isNotEmpty() }?.let { ChronoUnit.DAYS.between(LocalDate.parse(it), LocalDate.now()) }
 
-    suspend fun init(ctx: Context) = withContext(Dispatchers.IO) {
+    /**
+     * Loads everything once. The screen and the morning update can both ask at the same moment (the first time the app
+     * opens that day), so whoever comes second waits for the first instead of loading a second copy alongside it.
+     */
+    suspend fun init(ctx: Context) = withContext(Dispatchers.IO) { initLock.withLock { if (!ready) start(ctx) } }
+
+    private suspend fun start(ctx: Context) {
+        val t0 = System.currentTimeMillis()
         dir = ctx.filesDir
         prefs = ctx.getSharedPreferences("data", Context.MODE_PRIVATE)
         val doc = try { CollectionDoc.load(File(dir, "collection.json")) } catch (e: Exception) { CollectionDoc() }
         store = CollectionStore(File(dir, "collection.json"), doc, deviceId(ctx)) { version++ }
         store.onGain = { cards, slots -> Milestones.gained(ctx, cards, slots) }
         loadLocal()
+        loadMs = System.currentTimeMillis() - t0
         ready = true
+        // Graphs aren't needed to open the app, so they load once it's showing.
+        loadHistory()
         Backups.daily(ctx)
     }
 
@@ -64,7 +80,21 @@ object AppState {
         return id
     }
 
-    private fun loadLocal() {
+    /** Reads the card list and prices, side by side; [cards] or [money] false keeps the one already loaded. */
+    private suspend fun loadLocal(cards: Boolean = true, money: Boolean = true) = coroutineScope {
+        val t = System.currentTimeMillis()
+        var tc = 0L; var tp = 0L
+        val c = async(Dispatchers.Default) { if (cards) readCatalog() else catalog }
+        val p = async(Dispatchers.Default) { (if (money) readPrices() else prices).also { tp = System.currentTimeMillis() - t } }
+        val cat = c.await(); tc = System.currentTimeMillis() - t
+        prices = p.await()
+        catalog = cat
+        loadParts = "cards $tc, prices $tp"
+        // After start-up the screens are already reading the collection, so change it on the main thread.
+        if (ready) withContext(Dispatchers.Main) { store.reconcile(cat); version++ } else { store.reconcile(cat); version++ }
+    }
+
+    private fun readCatalog(): Catalog {
         val cf = File(dir, "catalog.json.gz")
         var cat = Catalog.empty()
         if (cf.exists()) {
@@ -72,14 +102,21 @@ object AppState {
             if (cat.sets.isEmpty()) { cf.delete(); prefs?.edit()?.remove("catalogBuilt")?.apply() }
         }
         store.doc.custom.values.forEach { cat.addCustom(it) }
-        catalog = cat
+        return cat
+    }
+
+    private fun readPrices(): Prices {
         val pf = File(dir, "prices.json.gz")
-        prices = if (pf.exists()) try { Prices.load(pf) } catch (e: Exception) { pf.delete(); prefs?.edit()?.remove("pricesDate")?.apply(); Prices.empty() } else Prices.empty()
-        val hf = File(dir, "history.json.gz")
-        history = if (hf.exists()) try { History.load(hf) } catch (e: Exception) { History.empty() } else History.empty()
-        // After start-up the screens are already reading the collection, so change it on the main thread.
-        if (ready) android.os.Handler(android.os.Looper.getMainLooper()).post { store.reconcile(cat) } else store.reconcile(cat)
-        version++
+        return if (pf.exists()) try { Prices.load(pf) } catch (e: Exception) { pf.delete(); prefs?.edit()?.remove("pricesDate")?.apply(); Prices.empty() } else Prices.empty()
+    }
+
+    private fun historyFile() = File(dir, "history.bin.gz")
+    fun needsHistory() = !historyFile().exists()
+
+    private fun loadHistory() {
+        File(dir, "history.json.gz").delete()          // the old, slow format
+        val hf = historyFile()
+        if (hf.exists()) try { history = History.load(hf) } catch (e: Exception) { hf.delete() }
     }
 
     fun refreshCustom() {
@@ -90,41 +127,52 @@ object AppState {
     /** Downloads whatever is newer than what the phone has. Safe to call any time; does nothing offline. */
     suspend fun update(ctx: Context, force: Boolean = false): String = withContext(Dispatchers.IO) {
         lock.withLock {
-            if (!::dir.isInitialized) init(ctx)
+            if (!ready) init(ctx)
             updating = true
             try {
                 val manifest = JSONObject(String(download(Data.BASE + "manifest.json")))
                 val prefs = ctx.getSharedPreferences("data", Context.MODE_PRIVATE)
                 var changed = false
                 var pricesChanged = false
-                val built = manifest.optString("catalogBuilt")
+                var cardsChanged = false
+                // The list is rebuilt every night but rarely changes, so go by what's in it, not when it was made.
+                val built = manifest.optString("catalogHash").ifEmpty { manifest.optString("catalogBuilt") }
                 if (force || built != prefs.getString("catalogBuilt", "") || !File(dir, "catalog.json.gz").exists()) {
                     status = "Downloading card list…"
                     save("catalog.json.gz", download(Data.BASE + "catalog.json.gz"))
-                    prefs.edit().putString("catalogBuilt", built).apply(); changed = true
+                    prefs.edit().putString("catalogBuilt", built).apply(); changed = true; cardsChanged = true
                 }
                 val pd = manifest.optString("pricesBuilt").ifEmpty { manifest.optString("pricesDate") }
                 if (force || pd != prefs.getString("pricesDate", "") || !File(dir, "prices.json.gz").exists()) {
                     status = "Downloading prices…"
                     save("prices.json.gz", download(Data.BASE + "prices.json.gz"))
                     prefs.edit().putString("pricesDate", pd).apply(); changed = true; pricesChanged = true
-                    val lastHist = prefs.getLong("historyAt", 0)
-                    val week = 7L * 24 * 3600 * 1000
-                    if (force || !isMetered(ctx) || System.currentTimeMillis() - lastHist > week || !File(dir, "history.json.gz").exists()) {
-                        status = "Downloading price history…"
-                        save("history.json.gz", download(Data.BASE + "history.json.gz"))
+                }
+                val week = 7L * 24 * 3600 * 1000
+                val histDue = !historyFile().exists() || (pricesChanged && (force || !isMetered(ctx) || System.currentTimeMillis() - prefs.getLong("historyAt", 0) > week))
+                if (histDue) {
+                    status = "Downloading price history…"
+                    // Only the graphs need this, so a problem here doesn't stop the update.
+                    runCatching {
+                        save("history.bin.gz", download(Data.BASE + "history.bin.gz"))
                         prefs.edit().putLong("historyAt", System.currentTimeMillis()).apply()
+                        loadHistory()
                     }
                 }
                 // Price movement on what you own, at the same cards, for the widget (new cards aren't counted as a rise).
                 val before = if (pricesChanged && prices.date.isNotEmpty()) portfolioValue() else null
-                if (changed) { loadError = ""; loadLocal() }
+                if (changed) { loadError = ""; loadLocal(cardsChanged, pricesChanged) }
                 if (before != null) runCatching { WidgetData.priceMove(ctx, portfolioValue() - before) }
                 runCatching { Alerts.check(ctx) }
                 runCatching { WidgetData.publish(ctx) }
                 if (catalog.sets.none { !it.custom }) throw RuntimeException(loadError.ifEmpty { "the card list didn't load" })
                 prefs.edit().putLong("checkedAt", System.currentTimeMillis()).apply()
                 status = if (changed) "Updated: prices from ${prices.date}" else "Already up to date (prices from ${prices.date})"
+                status
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: OutOfMemoryError) {
+                status = "The phone ran short of memory while updating. Close a few apps and tap Update now."
                 status
             } catch (e: Exception) {
                 status = "Couldn't update: ${e.message ?: "no connection"}"

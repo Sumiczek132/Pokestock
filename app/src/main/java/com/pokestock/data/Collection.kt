@@ -405,7 +405,7 @@ class CollectionStore(private val file: File, val doc: CollectionDoc, private va
     private fun moveCorrected(cat: Catalog): Int {
         var n = 0
         fun target(k: String): String? {
-            if (k.startsWith("CU:")) return CustomLinks.target(cat, k.substringBefore('|').removePrefix("CU:"))
+            if (k.startsWith("CU:")) { val id = k.substringBefore('|').removePrefix("CU:"); return CustomLinks.target(cat, id, doc.custom[id]) }
             val c = cat.byKey[k.substringBefore('|')] ?: return null
             return Binder.correctedVariant(c, k.substringAfter('|'))?.let { "${c.key}|$it" }
         }
@@ -442,7 +442,7 @@ class CollectionStore(private val file: File, val doc: CollectionDoc, private va
         }
         for (c in doc.custom.values.toList()) {
             if (c.deleted) continue
-            val to = CustomLinks.target(cat, c.id)?.substringBefore('|') ?: continue
+            val to = CustomLinks.target(cat, c.id, c)?.substringBefore('|') ?: continue
             doc.binder.entries.toList().forEach { (dex, b) -> if (b.v == c.key) doc.binder[dex] = Stamped(to, b.t + 1) }
             doc.wish[c.key]?.let { w -> if (w.v) { doc.wish[to] = Stamped(true, maxOf(w.t, doc.wish[to]?.t ?: 0) + 1); doc.wish[c.key] = Stamped(false, w.t + 1) } }
             val gone = c.copy(deleted = true, t = c.t + 1)
@@ -453,7 +453,11 @@ class CollectionStore(private val file: File, val doc: CollectionDoc, private va
     }
     fun invalidate() { ownIndex = null; slabIndex = null }
 
-    fun exportJson(): String = doc.toJson().toString()
+    /** Safe from any thread: if a card is added while it's being read, it simply reads again. */
+    fun exportJson(): String {
+        repeat(5) { try { return doc.toJson().toString() } catch (_: ConcurrentModificationException) { Thread.sleep(40) } }
+        return doc.toJson().toString()
+    }
 
     // Saving: changes are written a moment after the last tap, off the main thread, so adding cards
     // quickly doesn't stutter. flush() writes straight away (leaving the app, after a sync or restore).

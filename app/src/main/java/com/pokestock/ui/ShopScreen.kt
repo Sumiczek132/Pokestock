@@ -122,8 +122,8 @@ fun ShopScreen() {
                 }
                 Text("Change", color = p.want, fontWeight = FontWeight.SemiBold)
             }
+            if (set == null) Segmented(listOf("EN" to "English", "JA" to "Japanese", "ZH" to "Chinese"), lang) { lang = it; matches = null }
             if (set == null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.weight(1f)) { Segmented(listOf("EN" to "English", "JA" to "Japanese"), lang) { lang = it; matches = null } }
                 Btn("Scan") { Nav.openPage("scan", from = "shop") }
             }
             val c = card
@@ -219,7 +219,7 @@ private fun ShopSetPicker(prefs: android.content.SharedPreferences, onBack: () -
     Column(Modifier.fillMaxSize().background(p.bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
         PageHeader("Choose a set") { onBack() }
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Segmented(listOf("EN" to "English", "JA" to "Japanese"), lang) { lang = it }
+            Segmented(listOf("EN" to "English", "JA" to "Japanese", "ZH" to "Chinese"), lang) { lang = it }
             SearchField(q, "Set name or code (e.g. SSP)") { q = it }
         }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

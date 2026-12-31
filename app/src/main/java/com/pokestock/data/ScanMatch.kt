@@ -19,7 +19,7 @@ data class Reading(val cards: List<Card>, val sure: Sure) {
  * and the set code. A number on its own is never trusted, because one misread digit is a different card.
  */
 object ScanMatch {
-    private val numRe = Regex("([A-Z]*)(?<!\\d)0*(\\d{1,3}) ?/ ?([A-Z]{0,3})0*(\\d{1,3})(?!\\d)")
+    private val numRe = Regex("([A-Z]*)(?<!\\d)0*(\\d{1,4}) ?/ ?([A-Z]{0,3})0*(\\d{1,3})(?!\\d)")
     private val promoRe = Regex("(?<![A-Z0-9])([A-Z]{2,4}) ?(?:EN)? ?0*(\\d{1,3})(?![\\d/])")
     private val tokenRe = Regex("[A-Z0-9]{2,5}")
     private val localRe = Regex("^([A-Z]*)0*(\\d+)$")
@@ -76,7 +76,12 @@ object ScanMatch {
             val prefix = m.groupValues[3].ifEmpty { m.groupValues[1].takeIf { it in GALLERY } ?: "" }
             val n = m.groupValues[2].toInt(); val total = m.groupValues[4].toInt()
             for (s in cat.sets) {
-                if (s.custom || (s.lang != "EN" && s.lang != "JA")) continue
+                if (s.custom || (s.lang != "EN" && s.lang != "JA" && s.lang != "ZH")) continue
+                if (s.lang == "ZH") {
+                    // The name can't be read in Chinese, so it needs the set code too. Gem Packs print /07, which isn't the set's size.
+                    if (codeIn(s, tokens) && (s.total == total || s.total == 0)) consider(s, prefix, n, true, true)
+                    continue
+                }
                 if (s.total != total) continue
                 consider(s, prefix, n, codeIn(s, tokens), true)
             }

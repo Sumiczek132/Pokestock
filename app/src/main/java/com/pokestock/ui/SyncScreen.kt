@@ -247,12 +247,28 @@ fun SyncScreen() {
         Panel {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val cat = AppState.catalog
-                SettingText("On this phone", "${cat.sets.count { !it.custom && it.lang == "EN" }} English and ${cat.sets.count { !it.custom && it.lang == "JA" }} Japanese sets, ${String.format("%,d", cat.byKey.size)} cards")
+                SettingText("On this phone", "${cat.sets.count { !it.custom && it.lang == "EN" }} English, ${cat.sets.count { !it.custom && it.lang == "JA" }} Japanese and ${cat.sets.count { !it.custom && it.lang == "ZH" }} Chinese sets, ${String.format("%,d", cat.byKey.size)} cards")
                 Sub("Card pictures download as you browse and stay available offline.")
             }
         }
+        SectionHead("If the app stops")
+        Panel {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                var stops by remember { mutableStateOf<List<com.pokestock.data.CrashLog.Stop>?>(null) }
+                LaunchedEffect(Unit) { stops = withContext(Dispatchers.IO) { com.pokestock.data.CrashLog.recent(ctx) } }
+                val last = stops?.firstOrNull()
+                SettingText(if (stops == null) "Checking…" else if (last == null) "No crashes recorded" else "${last.why} on ${com.pokestock.data.CrashLog.time(last.at)}",
+                    "This start took ${String.format("%.1f", AppState.loadMs / 1000.0)} seconds." + if (last != null) " The report says what went wrong in the code. It has nothing from your collection in it." else "")
+                if (last != null) Btn("Share crash report", Modifier.fillMaxWidth()) {
+                    scope.launch {
+                        val text = withContext(Dispatchers.IO) { com.pokestock.data.CrashLog.report(ctx, appVersion(ctx)) }
+                        ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Share crash report"))
+                    }
+                }
+            }
+        }
         Gap()
-        Sub("Pokestock ${appVersion(ctx)} · Card data from TCGdex · Prices from Cardmarket")
+        Sub("Pokestock ${appVersion(ctx)} · Card data from TCGdex · Chinese sets and Japanese pictures from CardCorpus (CC BY 4.0) · Prices from Cardmarket")
     }
 }
 

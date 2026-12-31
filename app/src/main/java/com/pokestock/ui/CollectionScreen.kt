@@ -174,8 +174,8 @@ private fun SetList() {
             val jumbo = remember(v, cat) { jumbos() }
             NavCard(Icons.Outlined.PhotoSizeSelectLarge, "Jumbo cards", "${jumbo.filter { it.qty > 0 }.sumOf { it.qty }} owned · ${jumbo.size} in the card list") { Nav.openSet = "jumbo" }
         }
-        if (lang == "ZH") item {
-            Gap(); Panel { Text("Chinese set lists aren't in the card database yet, so this shows the Chinese cards you own. Full lists will follow when a source is found.", color = p.muted, fontSize = 14.sp) }
+        if (lang == "ZH" && cat.sets.none { it.lang == "ZH" && !it.custom }) item {
+            Gap(); Panel { Text("The Chinese sets arrive with the next card list. Open the Sync tab and tap Update now.", color = p.muted, fontSize = 14.sp) }
         }
         val visible = sets.filter { q.isEmpty() || it.name.contains(q, true) || it.nameEn.contains(q, true) || it.abbr.equals(q, true) }
         val real = visible.filter { !it.custom }.sortedByDescending { it.date }
@@ -455,7 +455,7 @@ private fun BindersList() {
             Panel { Text("No set binders yet. Open any set and tap Binder pages to start one, then pick Base set, Base + reverse or Master set.", color = p.muted, fontSize = 14.sp) }
         }
         items(list, key = { it.first.key }) { (s, mode, prog) ->
-            BinderProgressCard(s.logo.ifEmpty { s.symbol }, s.name, com.pokestock.data.Binder.modeName(mode) + (if (s.lang == "JA") " · Japanese" else ""), prog.first, prog.second) {
+            BinderProgressCard(s.logo.ifEmpty { s.symbol }, s.name, com.pokestock.data.Binder.modeName(mode) + (if (s.lang == "JA") " · Japanese" else if (s.lang == "ZH") " · Chinese" else ""), prog.first, prog.second) {
                 Nav.page = "binder:" + s.key
             }
         }

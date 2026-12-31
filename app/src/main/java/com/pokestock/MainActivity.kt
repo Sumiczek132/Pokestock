@@ -18,7 +18,13 @@ import com.pokestock.work.Schedule
 import kotlinx.coroutines.launch
 
 class PokestockApp : Application(), ImageLoaderFactory {
+    override fun onCreate() {
+        super.onCreate()
+        com.pokestock.data.CrashLog.install(this)
+    }
+
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
+        .components { add(com.pokestock.data.AvifPictures.Factory()) }
         .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.2).build() }
         // Big disk cache so card pictures you've seen stay available offline.
         .diskCache { DiskCache.Builder().directory(cacheDir.resolve("cards")).maxSizeBytes(3L * 1024 * 1024 * 1024).build() }
@@ -37,7 +43,7 @@ class MainActivity : ComponentActivity() {
             Schedule.apply(applicationContext)
             // First run, or prices older than today: try an update straight away (silently does nothing offline).
             val age = AppState.priceAgeDays()
-            if (AppState.catalog.sets.isEmpty() || age == null || age >= 1) AppState.update(applicationContext)
+            if (AppState.catalog.sets.isEmpty() || age == null || age >= 1 || AppState.needsHistory()) AppState.update(applicationContext)
             com.pokestock.data.AppUpdate.check(applicationContext)
         }
         setContent { PokestockTheme { PokestockRoot(startOnSync = openSync) } }

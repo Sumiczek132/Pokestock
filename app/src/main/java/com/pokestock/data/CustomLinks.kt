@@ -1,8 +1,8 @@
 package com.pokestock.data
 
 /**
- * Jumbo cards that came over from Collectr as hand-made cards, matched to the real jumbo version in the card list
- * so they get a picture and a live price: custom card id to "cardKey|variant".
+ * Hand-made cards matched to the real card once the card list has it, so they get a picture and a live price.
+ * Chinese cards are matched by set and number; jumbo cards that came over from Collectr by the list below: custom card id to "cardKey|variant".
  */
 object CustomLinks {
     private val JUMBO = mapOf(
@@ -29,10 +29,26 @@ object CustomLinks {
     )
 
     /** The real "cardKey|variant" for a custom card, once the card list has that version. */
-    fun target(cat: Catalog, customId: String): String? {
-        val to = JUMBO[customId] ?: return null
+    fun target(cat: Catalog, customId: String, card: CustomCard? = null): String? {
+        val to = JUMBO[customId] ?: return card?.takeIf { it.lang == "ZH" }?.let { chinese(cat, it) }
         val c = cat.byKey[to.substringBefore('|')] ?: return null
         return to.takeIf { c.variants.any { v -> v.key == to.substringAfter('|') } }
+    }
+
+    private fun plain(s: String) = s.lowercase().replace("volume", "vol").filter { it.isLetterOrDigit() }
+
+    /**
+     * The real Chinese card with the same set, number and name. The set goes by name ("Gem Pack Vol. 3"), code ("CBB3C"),
+     * or for promos the code after the number ("024/SV-P"). Anything not certain stays as you entered it.
+     */
+    private fun chinese(cat: Catalog, c: CustomCard): String? {
+        val num = c.number.substringBefore('/').trim(); val after = c.number.substringAfter('/', "").trim()
+        if (num.isEmpty()) return null
+        val set = cat.sets.filter { s -> !s.custom && s.lang == "ZH" && (plain(s.name) == plain(c.set) || s.id.equals(c.set.trim(), true) || (after.any { it.isLetter() } && s.id.equals(after, true))) }.singleOrNull() ?: return null
+        val card = set.cards.singleOrNull { it.localId.trimStart('0') == num.trimStart('0') } ?: return null
+        if (plain(c.name.substringBefore('(')) != plain(card.name)) return null
+        val v = card.variants.singleOrNull()?.key ?: card.variants.firstOrNull { it.key == c.variants.singleOrNull() }?.key ?: return null
+        return "${card.key}|$v"
     }
 
     fun isJumbo(c: Card, variant: String) = variant.endsWith("~jumbo") || (c.custom && (c.set.name.contains("jumbo", true) || c.set.name.contains("oversize", true)))

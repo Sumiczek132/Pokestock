@@ -39,7 +39,7 @@ object ShareText {
         val wish = AppState.store.wishList().mapNotNull { cat.byKey[it] }
         (slot + wish).distinctBy { it.key }.sortedWith(compareBy({ it.set.name }, { it.localId })).forEach { c ->
             sb.append("• ").append(c.name).append(" – ").append(c.set.name).append(" ").append(c.numberLabel)
-            if (c.set.lang == "JA") sb.append(" (Japanese)")
+            if (c.set.lang == "JA") sb.append(" (Japanese)") else if (c.set.lang == "ZH") sb.append(" (Chinese)")
             AppState.lowPrice(c)?.let { sb.append(" ~").append(pounds(it)) }
             sb.append('\n')
         }

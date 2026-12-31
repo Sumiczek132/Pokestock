@@ -9,7 +9,7 @@ import java.util.zip.GZIPInputStream
 data class CardSet(
     val idx: Int,
     val key: String,        // "EN:sv04"
-    val lang: String,       // EN / JA / ZH (custom only)
+    val lang: String,       // EN / JA / ZH (Simplified Chinese)
     val id: String,
     val name: String,
     val nameEn: String,
@@ -41,8 +41,12 @@ class Card(
     val custom: Boolean = false,
     /** Picture URLs from the second source (small, large), used when TCGdex has none. */
     val altImage: Array<String>? = null,
+    /** Picture id at CardCorpus, used for Chinese cards and Japanese ones TCGdex has no picture of. */
+    val pic: String = "",
 ) {
-    val search: String = (name + " " + nativeName + " " + localId + " " + set.name + " " + set.abbr).lowercase()
+    // Made the first time it's searched: building 50,000 of these up front slowed the start.
+    private var words: String? = null
+    val search: String get() = words ?: (name + " " + nativeName + " " + localId + " " + set.name + " " + set.abbr).lowercase().also { words = it }
 
     /** Card number as printed, e.g. 001/182 */
     val numberLabel: String
@@ -51,6 +55,7 @@ class Card(
 
     fun imageUrl(high: Boolean = false): String? {
         if (custom) return null
+        if (pic.isNotEmpty()) return "https://img.cardcorpus.com/s1/${if (high) 960 else 480}/$pic.avif"
         altImage?.let { return if (high) it[1] else it[0] }
         if (!hasImage) return null
         val lang = if (set.lang == "JA") "ja" else "en"
@@ -213,6 +218,7 @@ class Catalog(val sets: MutableList<CardSet>, val built: String) {
             val ja = if (r.hasNext()) str(r) else ""
             var img = true
             var alt: Array<String>? = null
+            var pic = ""
             if (r.hasNext()) {
                 if (r.peek() == JsonToken.BEGIN_ARRAY) {
                     r.beginArray()
@@ -221,14 +227,14 @@ class Catalog(val sets: MutableList<CardSet>, val built: String) {
                     r.endArray()
                     if (urls.isNotEmpty() && urls[0].isNotEmpty()) alt = arrayOf(urls[0], urls.getOrElse(1) { urls[0] })
                     img = alt != null
-                } else img = num(r) == 1
+                } else { val x = str(r); if (x.startsWith("c:")) { pic = x.substring(2); img = pic.isNotEmpty() } else img = x == "1" }
             }
             while (r.hasNext()) r.skipValue()
             r.endArray()
             val set = sets.getOrNull(si) ?: return
             if (name.isEmpty() || name == "undefined") return
             if (vars.isEmpty()) vars.add(Variant("normal", 0))
-            set.cards.add(Card("${set.key}:$localId", set, localId, name, normaliseRarity(rarity), dex, cat, vars, ja, img, altImage = alt))
+            set.cards.add(Card("${set.key}:$localId", set, localId, name, normaliseRarity(rarity), dex, cat, vars, ja, img, altImage = alt, pic = pic))
         }
 
         private val RARITY_FIX = mapOf(
