@@ -73,5 +73,7 @@ jobs:
           git config user.email "pokestock-bot@users.noreply.github.com"
           git add -A
           git commit -qm "Card data and prices for $DATE"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
+          # Runs from any other branch go to data-test, so trying something never touches the phones' data.
+          TARGET=${{ github.ref == 'refs/heads/main' && 'data' || 'data-test' }}
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data:$TARGET
           cat manifest.json
